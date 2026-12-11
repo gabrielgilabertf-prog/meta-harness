@@ -19,7 +19,7 @@ limits:
 brain:
   enabled: true
   base_url: "http://localhost:8090"
-  brain_id: "mine"
+  brain_id: "mi-app-prod"
   mode: "review_later"
 
 control:
