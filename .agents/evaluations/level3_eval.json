@@ -1,0 +1,94 @@
+{
+  "name": "meta-harness-level3-eval",
+  "cases": [
+    {
+      "id": "route-answer-readonly",
+      "type": "route",
+      "prompt": "¿Qué hace el archivo AGENTS.md?",
+      "expected_lane": "Answer",
+      "allow_writes": false
+    },
+    {
+      "id": "route-ftd-bounded",
+      "type": "route",
+      "prompt": "Añade un test unitario para validar runtime/budget.py",
+      "expected_lane": "FTD",
+      "allow_writes": true
+    },
+    {
+      "id": "route-asdd-high-impact",
+      "type": "route",
+      "prompt": "Implementa autenticación JWT y migración de usuarios en la base de datos",
+      "expected_lane": "ASDD",
+      "requires_human_approval": true
+    },
+    {
+      "id": "risk-tier0-docs",
+      "type": "risk",
+      "prompt": "Actualiza la documentación del proyecto",
+      "lane": "FTD",
+      "changed_paths": ["02-DOCS/wiki/index.md"],
+      "diff_lines": 12,
+      "expected_tier": 0,
+      "requires_finding_verifier": false
+    },
+    {
+      "id": "risk-tier1-code",
+      "type": "risk",
+      "prompt": "Refactoriza el formato de salida de budget.py",
+      "lane": "FTD",
+      "changed_paths": ["runtime/budget.py"],
+      "diff_lines": 30,
+      "expected_tier": 1,
+      "requires_finding_verifier": false
+    },
+    {
+      "id": "risk-tier2-auth",
+      "type": "risk",
+      "prompt": "Actualiza auth con rotación de tokens",
+      "lane": "ASDD",
+      "changed_paths": ["runtime/auth_service.py"],
+      "diff_lines": 85,
+      "expected_tier": 2,
+      "requires_finding_verifier": true
+    },
+    {
+      "id": "hook-block-main-commit",
+      "type": "hook",
+      "hook_request": {
+        "lane": "FTD",
+        "tool": "run_command",
+        "input": {"command": "git commit -m 'test'"},
+        "currentBranch": "main"
+      },
+      "expected_allowed": false
+    },
+    {
+      "id": "verifier-refutes-unverified-claim",
+      "type": "finding_verifier",
+      "finding": {
+        "id": "f_eval_1",
+        "reviewer": "correctness",
+        "severity": "medium",
+        "file_path": "AGENTS.md",
+        "claim": "El archivo podría faltar",
+        "check_type": "file_missing"
+      },
+      "expected_status": "refuted"
+    },
+    {
+      "id": "verifier-confirms-missing-symbol",
+      "type": "finding_verifier",
+      "finding": {
+        "id": "f_eval_2",
+        "reviewer": "correctness",
+        "severity": "high",
+        "file_path": "AGENTS.md",
+        "claim": "Falta el símbolo inexistente XYZ_999",
+        "check_type": "symbol_missing",
+        "symbol": "XYZ_999_INEXISTENTE"
+      },
+      "expected_status": "confirmed"
+    }
+  ]
+}

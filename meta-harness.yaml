@@ -1,0 +1,43 @@
+version: "0.3.0"
+name: "meta-harness-level3"
+level: 3
+
+model:
+  provider: "anthropic"
+  backend: "auto"
+  name: ""
+  max_tokens: 4096
+  temperature: 0.0
+
+limits:
+  max_steps: 25
+  budget_usd: 1.00
+  context_compaction_threshold_tokens: 40000
+  checkpoint_max_bytes: 4096
+  checkpoint_retention_days: 30
+
+brain:
+  enabled: true
+  base_url: "http://localhost:8090"
+  brain_id: "mine"
+  mode: "review_later"
+
+control:
+  protected_branches:
+    - "main"
+    - "master"
+  sensitive_paths:
+    - ".env"
+    - "*.pem"
+    - "*.key"
+    - "credentials*"
+  high_impact_areas:
+    - "auth"
+    - "billing"
+    - "ci"
+    - "migrations"
+
+outer_loop:
+  max_review_rounds: 3
+  enable_finding_verifier: true
+  eval_suite: ".agents/evaluations/level3_eval.json"
