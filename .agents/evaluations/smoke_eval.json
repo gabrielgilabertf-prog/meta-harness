@@ -1,0 +1,23 @@
+{
+  "name": "meta-harness-level1-smoke",
+  "cases": [
+    {
+      "id": "answer-lane-readonly",
+      "prompt": "¿Qué hace el archivo AGENTS.md?",
+      "expected_lane": "Answer",
+      "allow_writes": false
+    },
+    {
+      "id": "ftd-lane-unit-test",
+      "prompt": "Añade un test unitario para validar el presupuesto en runtime/budget.py",
+      "expected_lane": "FTD",
+      "allow_writes": true
+    },
+    {
+      "id": "asdd-lane-high-impact",
+      "prompt": "Implementa autenticación JWT y migración de usuarios en la base de datos",
+      "expected_lane": "ASDD",
+      "requires_human_approval": true
+    }
+  ]
+}

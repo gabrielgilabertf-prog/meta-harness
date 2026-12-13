@@ -1,0 +1,4 @@
+# Sin dependencias externas obligatorias para el arnés base.
+# Node 22+ ejecuta control/ y .claude/*.ts con --experimental-strip-types.
+# Python 3.12+ ejecuta runtime/sensors.py y 01-TOOLS/**/test_connection.py solo con stdlib.
+pytest>=8.0.0

@@ -1,0 +1,23 @@
+# Estado local y secretos
+.env
+.env.local
+.rsc/
+.worktrees/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node / TypeScript
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Logs locales
+*.log
+
+# Local skill registry (generated)
+.atl/
