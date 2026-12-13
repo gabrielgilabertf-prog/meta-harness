@@ -121,3 +121,29 @@ test("evaluateRisk clasifica correctamente Tier 0, Tier 1 y Tier 2", () => {
   assert.deepEqual(tier2Auth.reviewersRequired, ["correctness", "security", "tests"]);
   assert.equal(tier2Auth.requiresFindingVerifier, true);
 });
+
+test("routeTask trata las preguntas de estado sin '?' como Answer", () => {
+  for (const prompt of [
+    "ahora que falta",
+    "ahora como estamos",
+    "donde estamos ahora",
+    "entonces que toca hacer ahora",
+    "y que queda por hacer",
+    "tienes acceso a github",
+  ]) {
+    assert.equal(routeTask(prompt).lane, "Answer", prompt);
+  }
+});
+
+test("routeTask mantiene las órdenes como FTD", () => {
+  for (const prompt of [
+    "hazlo tu",
+    "si",
+    "ahora añade un test",
+    "ahora que funciona súbelo",
+    "manda el archivo y yo hago el resto",
+    "tienes que arreglarlo",
+  ]) {
+    assert.equal(routeTask(prompt).lane, "FTD", prompt);
+  }
+});

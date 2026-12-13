@@ -36,6 +36,11 @@ const READONLY_PREFIXES = [
   "ping",
 ];
 
+// Status questions typed without "?". The whole message must match, so orders
+// that merely start the same way ("ahora que funciona súbelo") stay FTD.
+const STATUS_QUESTION =
+  /^(?:(?:y|ahora|entonces|pues|vale|bueno),? +)*(?:(?:que|qué) (?:falta|queda|toca)|(?:como|cómo) (?:estamos|vamos|va)|(?:donde|dónde) estamos|tienes acceso(?: a [\p{L}-]+)?)(?: (?:por hacer|hacer|ahora|ya))*$/u;
+
 export function routeTask(task: string): RouteDecision {
   const normalized = task.trim().toLowerCase();
 
@@ -53,6 +58,7 @@ export function routeTask(task: string): RouteDecision {
   const isReadonlyQuestion =
     normalized.startsWith("¿") ||
     normalized.endsWith("?") ||
+    STATUS_QUESTION.test(normalized) ||
     READONLY_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 
   if (isReadonlyQuestion) {
