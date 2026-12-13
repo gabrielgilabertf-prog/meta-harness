@@ -91,7 +91,23 @@ class RuntimeLevel3Tests(unittest.TestCase):
                 links=[{"type": "depends_on", "target": "security-baseline"}],
             )
             self.assertEqual(res["status"], "buffered_locally")
+    
+    def test_brain_client_saves_notes_with_a_type_the_server_accepts(self) -> None:
+        import httpx
 
+        sent: list[str] = []
+
+        def fake_post(url: str, *args, **kwargs):
+            sent.append(kwargs["json"]["type"])
+            return httpx.Response(201, json={"id": "ent_1"})
+
+        with patch("runtime.brain_client.httpx.post", side_effect=fake_post):
+            client = BrainClient(base_url="http://localhost:8090", brain_id="mine")
+            client.save_journal("topic", "default type")
+            client.save_journal("topic", "old name", kind="lesson")
+            client.save_journal("topic", "kept type", kind="decision")
+        self.assertEqual(sent, ["learning", "learning", "decision"])
+        
     def test_brain_client_handles_non_json_200_responses(self) -> None:
         import httpx
 
