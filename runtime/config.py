@@ -22,8 +22,6 @@ class HarnessConfig:
     checkpoint_max_bytes: int = 4096
     checkpoint_retention_days: int = 30
     brain_enabled: bool = True
-    brain_base_url: str = "http://localhost:8090"
-    brain_id: str = "mine"
     brain_mode: str = "review_later"
     protected_branches: list[str] = field(default_factory=lambda: ["main", "master"])
     max_review_rounds: int = 3
@@ -56,8 +54,6 @@ def load_config(repo_root: Path) -> HarnessConfig:
         checkpoint_max_bytes=int(limits.get("checkpoint_max_bytes", 4096)),
         checkpoint_retention_days=int(limits.get("checkpoint_retention_days", 30)),
         brain_enabled=bool(brain.get("enabled", True)),
-        brain_base_url=str(brain.get("base_url", "http://localhost:8090")),
-        brain_id=str(brain.get("brain_id", "mine")),
         brain_mode=str(brain.get("mode", "review_later")),
         protected_branches=list(control.get("protected_branches", ["main", "master"])),
         max_review_rounds=int(outer_loop.get("max_review_rounds", 3)),

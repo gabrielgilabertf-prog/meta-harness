@@ -127,11 +127,15 @@ def execute_tool(
     repo_root: Path,
     lane: str,
     call: ToolCall,
-    brain: BrainClient,
+    brain: BrainClient | None,
     changed_paths: list[str] | None = None,
     diff_lines_counter: list[int] | None = None,
 ) -> str:
     """Valida la llamada contra los hooks de TypeScript y ejecuta la herramienta."""
+    # El modelo puede pedir herramientas que no se le ofrecieron.
+    if call.name.startswith("brain_") and brain is None:
+        return "[ERROR]: rsc-brain sin configurar."
+
     current_branch = get_current_branch(repo_root)
     hook_payload = json.dumps(
         {
@@ -267,14 +271,11 @@ def agent_loop(
     checkpoint = load_checkpoint(root, max_bytes=cfg.checkpoint_max_bytes)
 
     # 3. Hidratación de memoria compartida (rsc-brain) + flush de buffer + contexto local
-    brain = BrainClient(
-        base_url=cfg.brain_base_url,
-        brain_id=cfg.brain_id,
-        buffer_dir=root / ".rsc",
-        repo_root=root,
-    )
+    brain = BrainClient(buffer_dir=root / ".rsc", repo_root=root)
+    use_brain = cfg.brain_enabled and brain.configured
+    tools = [t for t in TOOL_SCHEMAS if use_brain or not t["name"].startswith("brain_")]
     brain_snippets: list[dict[str, Any]] = []
-    if cfg.brain_enabled:
+    if use_brain:
         brain.flush_buffer()
         brain.session_start(lane=lane)
         brain_snippets = brain.get_context(topic=task) + brain.search(task)
@@ -303,7 +304,7 @@ def agent_loop(
     # 4. Bucle principal (Inner Loop) + Outer Loop (rsc risk & finding-verifier)
     for _ in range(cfg.max_steps):
         messages = compact_messages(messages, threshold_tokens=cfg.compaction_threshold_tokens)
-        response = llm.chat(system_prompt=system_prompt, messages=messages, tools=TOOL_SCHEMAS)
+        response = llm.chat(system_prompt=system_prompt, messages=messages, tools=tools)
         budget.record_usage(response.input_tokens, response.output_tokens)
 
         if response.is_final_answer:
@@ -344,7 +345,7 @@ def agent_loop(
                 review_data = report.to_dict()
                 if report.blocking:
                     final_status = "blocked_by_verifier"
-                if cfg.brain_enabled and (report.confirmed or report.refuted):
+                if use_brain and (report.confirmed or report.refuted):
                     brain.save_journal(
                         topic="outer-loop/review",
                         content=f"[{lane}][Tier {risk_assessment.get('tier')}] {report.summary}",
@@ -357,7 +358,7 @@ def agent_loop(
                 last_status=final_status if all_sensors_ok else "sensors_failed",
                 max_bytes=cfg.checkpoint_max_bytes,
             )
-            if cfg.brain_enabled:
+            if use_brain:
                 brain.save_session_summary(response.content[:300], lane=lane)
                 brain.session_end()
 
@@ -390,7 +391,7 @@ def agent_loop(
                 root,
                 lane=lane,
                 call=tc,
-                brain=brain,
+                brain=brain if use_brain else None,
                 changed_paths=changed_paths,
                 diff_lines_counter=diff_lines_counter,
             )
@@ -400,6 +401,19 @@ def agent_loop(
         messages.append({"role": "user", "content": tool_results})
 
     raise RuntimeError("Se alcanzó max_steps sin respuesta final.")
+
+
+BRAIN_SETUP_HELP = """[meta-harness] rsc-brain sin configurar.
+Para usar el Meta-Harness es necesario conectarlo a un rsc-brain:
+
+  1. cp 01-TOOLS/rsc-brain/.env.example 01-TOOLS/rsc-brain/.env
+  2. Rellena en 01-TOOLS/rsc-brain/.env las tres variables:
+       RSC_BRAIN_URL=http://localhost:8090   (URL de tu servidor; si es remoto, https://)
+       RSC_BRAIN_API_KEY=<tu token personal>
+       RSC_BRAIN_ID=<slug de tu brain>
+  3. Comprueba la conexión: .venv/bin/python3 01-TOOLS/rsc-brain/test_connection.py
+
+Más detalle en 01-TOOLS/rsc-brain/CREDENTIALS.md. Sin rsc-brain solo funciona --mock."""
 
 
 def main() -> int:
@@ -414,6 +428,17 @@ def main() -> int:
     )
     parser.add_argument("--approval-id", default=None, help="ID de aprobación humana (ej. apr_1)")
     args = parser.parse_args()
+
+    if not args.mock and args.backend != "mock":
+        root = Path(__file__).resolve().parent.parent
+        try:
+            configured = BrainClient(repo_root=root).configured
+        except ValueError as exc:
+            print(f"[meta-harness] {exc}", file=sys.stderr)
+            return 2
+        if not configured:
+            print(BRAIN_SETUP_HELP, file=sys.stderr)
+            return 2
 
     result = agent_loop(
         task=args.task,

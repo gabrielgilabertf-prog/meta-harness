@@ -93,14 +93,25 @@ class BrainClient:
         inferred_root = repo_root or (buffer_dir.parent if buffer_dir and buffer_dir.name == ".rsc" else None)
         load_dotenv_files(inferred_root)
 
-        raw_url = base_url or os.getenv("RSC_BRAIN_URL", "http://localhost:8090")
-        self.base_url = validate_brain_url(raw_url)
+        raw_url = base_url or os.getenv("RSC_BRAIN_URL", "")
         self.api_key = api_key if api_key is not None else os.getenv("RSC_BRAIN_API_KEY", "")
-        self.brain_id = brain_id or os.getenv("RSC_BRAIN_ID", "mine")
+        self.brain_id = brain_id or os.getenv("RSC_BRAIN_ID", "")
+        try:
+            self.base_url = validate_brain_url(raw_url) if raw_url else ""
+        except ValueError:
+            # Con la configuración completa el error es real; a medias, queda sin configurar.
+            if self.api_key and self.brain_id:
+                raise
+            self.base_url = ""
         self.timeout = timeout
         self.buffer_dir = buffer_dir
         self.session_id: str | None = None
         self.auth_error: str | None = None
+
+    @property
+    def configured(self) -> bool:
+        """rsc-brain solo se usa con URL, token y brain definidos."""
+        return bool(self.base_url and self.api_key and self.brain_id)
 
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}

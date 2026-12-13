@@ -37,7 +37,13 @@ def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent.parent
     _load_dotenv(repo_root)
 
-    base_url = os.getenv("RSC_BRAIN_URL", "http://localhost:8090").strip().rstrip("/")
+    base_url = os.getenv("RSC_BRAIN_URL", "").strip().rstrip("/")
+    api_key = os.getenv("RSC_BRAIN_API_KEY", "")
+    brain_id = os.getenv("RSC_BRAIN_ID", "")
+    if not (base_url and api_key and brain_id):
+        print("[FAIL] rsc-brain sin configurar (obligatorio): ver 01-TOOLS/rsc-brain/CREDENTIALS.md")
+        return 1
+
     parsed = urlparse(base_url)
     host = (parsed.hostname or "").lower()
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -47,9 +53,7 @@ def main() -> int:
         print(f"[FAIL] RSC_BRAIN_URL remota debe usar HTTPS para proteger el token: '{base_url}'")
         return 1
 
-    api_key = os.getenv("RSC_BRAIN_API_KEY", "")
-    brain_id = os.getenv("RSC_BRAIN_ID", "mine")
-    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    headers = {"Authorization": f"Bearer {api_key}"}
 
     try:
         response = httpx.get(f"{base_url}/v1/health", headers=headers, timeout=5.0)
@@ -61,10 +65,6 @@ def main() -> int:
         if not data.get("ok"):
             print(f"[FAIL] rsc-brain reporta estado no saludable: {data}")
             return 1
-
-        if not api_key:
-            print(f"[OK] rsc-brain accesible en {base_url} (sin RSC_BRAIN_API_KEY; configura .env para autenticar)")
-            return 0
 
         version = data.get("version")
         if not version:
