@@ -75,7 +75,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "properties": {
                 "topic": {"type": "string"},
                 "content": {"type": "string"},
-                "kind": {"type": "string", "enum": ["decision", "lesson", "attempt", "fact"]},
+                "kind": {"type": "string", "enum": ["decision", "learning", "attempt", "fact"]},
                 "title": {"type": "string"},
             },
             "required": ["topic", "content"],
@@ -199,7 +199,7 @@ def execute_tool(
         saved = brain.save_journal(
             topic=str(call.input["topic"]),
             content=str(call.input["content"]),
-            kind=str(call.input.get("kind", "lesson")),
+            kind=str(call.input.get("kind", "learning")),
             title=call.input.get("title"),
         )
         if saved:
