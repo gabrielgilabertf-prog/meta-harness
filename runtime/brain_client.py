@@ -20,7 +20,7 @@ SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 VALID_LINK_TYPES = ("depends_on", "part_of", "supersedes", "contradicts", "related_to")
-VALID_ENTRY_TYPES = ("decision", "lesson", "attempt", "fact")
+VALID_ENTRY_TYPES = ("decision", "learning", "attempt", "fact")
 ALLOWED_ENV_KEYS = frozenset({"RSC_BRAIN_URL", "RSC_BRAIN_API_KEY", "RSC_BRAIN_ID"})
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
@@ -273,13 +273,13 @@ class BrainClient:
         self,
         topic: str,
         content: str,
-        kind: str = "lesson",
+        kind: str = "learning",
         title: str | None = None,
         tags: list[str] | None = None,
     ) -> bool:
         """Guarda una entrada en POST /v1/brains/{slug}/entries (con redacción de secretos)."""
         safe_content = redact_secrets(content)
-        entry_type = kind if kind in VALID_ENTRY_TYPES else "lesson"
+        entry_type = kind if kind in VALID_ENTRY_TYPES else "learning"
         entry_title = title or f"{topic}: {safe_content.splitlines()[0][:60]}"
         payload: dict[str, Any] = {
             "type": entry_type,
@@ -399,7 +399,7 @@ class BrainClient:
         saved = self.save_journal(
             topic="session/summary",
             content=f"[{lane}] {redact_secrets(summary)}",
-            kind="lesson",
+            kind="learning",
             title=f"Resumen de sesión ({lane})",
         )
         if self.session_id:
