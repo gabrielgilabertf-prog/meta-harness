@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from runtime.agent_loop import agent_loop, call_control_cli
-from runtime.anthropic_client import AnthropicAdapter
+from runtime.agent_loop import agent_loop, call_control_cli, execute_tool
+from runtime.anthropic_client import AnthropicAdapter, ToolCall
 from runtime.asdd_spec import load_asdd_spec
 from runtime.brain_client import BrainClient, load_dotenv_files, redact_secrets, validate_brain_url
 from runtime.budget import AgentBudgetExceeded, BudgetTracker
@@ -106,6 +108,110 @@ class RuntimeLevel3Tests(unittest.TestCase):
             self.assertEqual(client.get_context(), [])
             self.assertEqual(client.search("AGENTS"), [])
             self.assertEqual(client.session_start("Answer")["status"], "offline_fallback")
+
+    def test_unconfigured_install_never_touches_brain(self) -> None:
+        ignore = shutil.ignore_patterns(".git", ".rsc", ".venv", ".env", "__pycache__")
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {}, clear=False) as env:
+            for key in ("RSC_BRAIN_URL", "RSC_BRAIN_API_KEY", "RSC_BRAIN_ID"):
+                env.pop(key, None)
+            tmp_root = Path(tmp) / "repo"
+            shutil.copytree(REPO_ROOT, tmp_root, ignore=ignore)
+
+            client = BrainClient(repo_root=tmp_root)
+            self.assertFalse(client.configured)
+            self.assertEqual((client.base_url, client.brain_id), ("", ""))
+
+            offered: list[str] = []
+            original_chat = AnthropicAdapter.chat
+
+            def spy_chat(adapter, *args, **kwargs):
+                offered.extend(tool["name"] for tool in kwargs["tools"])
+                return original_chat(adapter, *args, **kwargs)
+
+            with patch.object(AnthropicAdapter, "chat", spy_chat), patch(
+                "runtime.brain_client.httpx.get", side_effect=AssertionError("HTTP GET")
+            ), patch("runtime.brain_client.httpx.post", side_effect=AssertionError("HTTP POST")):
+                result = agent_loop(task="Explica qué reglas hay en AGENTS.md", repo_root=tmp_root, mock=True)
+
+            self.assertEqual(result["status"], "completed")
+            self.assertIn("read_file", offered)
+            self.assertEqual([name for name in offered if name.startswith("brain_")], [])
+            self.assertFalse((tmp_root / ".rsc" / "brain_journal_buffer.jsonl").exists())
+            self.assertNotIn("rsc-brain", result["verified_tools"])
+
+    def test_configured_brain_comes_from_dotenv(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {}, clear=True):
+            env_dir = Path(tmp) / "01-TOOLS" / "rsc-brain"
+            env_dir.mkdir(parents=True)
+            (env_dir / ".env").write_text(
+                "RSC_BRAIN_URL=https://brain.example.com\nRSC_BRAIN_API_KEY=tok_test_123456\nRSC_BRAIN_ID=team\n",
+                encoding="utf-8",
+            )
+            client = BrainClient(repo_root=Path(tmp))
+            self.assertTrue(client.configured)
+            self.assertEqual((client.base_url, client.brain_id), ("https://brain.example.com", "team"))
+
+    def test_cli_requires_brain_and_explains_env_setup(self) -> None:
+        ignore = shutil.ignore_patterns(".git", ".rsc", ".venv", ".env", "__pycache__")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp) / "repo"
+            shutil.copytree(REPO_ROOT, tmp_root, ignore=ignore)
+            env = {
+                k: v for k, v in os.environ.items()
+                if not k.startswith("RSC_BRAIN_") and k != "ANTHROPIC_API_KEY"
+            }
+            env["PYTHONPATH"] = str(tmp_root)
+
+            def run(*args: str) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [sys.executable, "-m", "runtime.agent_loop", "--task", "Explica AGENTS.md", *args],
+                    cwd=str(tmp_root), env=env, capture_output=True, text=True,
+                )
+
+            refused = run("--backend", "api")
+            self.assertEqual(refused.returncode, 2)
+            self.assertEqual(refused.stdout, "")
+            for expected in (
+                "es necesario conectarlo a un rsc-brain",
+                "01-TOOLS/rsc-brain/.env",
+                "RSC_BRAIN_URL=",
+                "RSC_BRAIN_API_KEY=",
+                "RSC_BRAIN_ID=",
+            ):
+                self.assertIn(expected, refused.stderr)
+            self.assertFalse((tmp_root / ".rsc").exists())
+
+            self.assertEqual(run("--mock").returncode, 0)
+
+            env.update(RSC_BRAIN_URL="http://nas.local:8090", RSC_BRAIN_API_KEY="tok_test", RSC_BRAIN_ID="team")
+            invalid = run("--backend", "api")
+            self.assertEqual(invalid.returncode, 2)
+            self.assertIn("debe usar HTTPS", invalid.stderr)
+            self.assertNotIn("Traceback", invalid.stderr)
+
+    def test_brain_tools_do_nothing_without_brain(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, patch(
+            "runtime.brain_client.httpx.get", side_effect=AssertionError("HTTP GET")
+        ), patch("runtime.brain_client.httpx.post", side_effect=AssertionError("HTTP POST")):
+            for name, payload in (
+                ("brain_search", {"query": "x"}),
+                ("brain_save_journal", {"topic": "t", "content": "c"}),
+                ("brain_propose", {"slug": "s", "title": "t", "content": "c"}),
+            ):
+                call = ToolCall(id="1", name=name, input=payload)
+                result = execute_tool(REPO_ROOT, lane="FTD", call=call, brain=None)
+                self.assertIn("rsc-brain sin configurar", result)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_invalid_url_with_partial_config_does_not_crash(self) -> None:
+        for url in ("http://nas.local:8090", "brain.example.com", "   "):
+            with patch.dict("os.environ", {"RSC_BRAIN_URL": url}, clear=True):
+                client = BrainClient()
+                self.assertFalse(client.configured)
+                self.assertEqual(client.base_url, "")
+        full = {"RSC_BRAIN_URL": "http://nas.local:8090", "RSC_BRAIN_API_KEY": "tok_test", "RSC_BRAIN_ID": "team"}
+        with patch.dict("os.environ", full, clear=True), self.assertRaises(ValueError):
+            BrainClient()
 
     def test_context_loads_rules_and_skills_catalog(self) -> None:
         ctx = load_system_context(REPO_ROOT, verified_tools=["sqlite-readonly"])

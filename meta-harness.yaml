@@ -16,10 +16,10 @@ limits:
   checkpoint_max_bytes: 4096
   checkpoint_retention_days: 30
 
+# rsc-brain es obligatorio para usar el harness: 01-TOOLS/rsc-brain/.env (o el entorno)
+# debe definir RSC_BRAIN_URL, RSC_BRAIN_API_KEY y RSC_BRAIN_ID.
 brain:
   enabled: true
-  base_url: "http://localhost:8090"
-  brain_id: "mi-app-prod"
   mode: "review_later"
 
 control:
